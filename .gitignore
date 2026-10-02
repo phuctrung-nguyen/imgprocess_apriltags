@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Ảnh chụp từ camera (nặng, sinh lại được) — giữ lại thư mục bằng .gitkeep
+data/raw/
+calib/images/
+experiments/outputs/

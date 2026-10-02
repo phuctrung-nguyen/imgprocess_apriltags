@@ -1,5 +1,7 @@
 # Nhận dạng AprilTag và xác định tư thế trong không gian
 
+An image processing project focused on recognizing the families, orientations, and spatial positions of AprilTags.
+
 Bài tập lớn môn Xử lý ảnh: phát hiện AprilTag (tự nhận dạng họ tag và ID), xác định toạ độ và hướng của tag so với camera.
 
 ## Cấu trúc

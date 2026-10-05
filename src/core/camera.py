@@ -1,6 +1,7 @@
 """Bước 1 — Mở camera, đo FPS, chụp ảnh.
 
-Chạy:  python3 -m src.camera
+Chạy:  python3 -m src.core.camera                    # lưu vào data/raw/
+       python3 -m src.core.camera --out backgrounds   # lưu vào data/raw/backgrounds/
 
 TODO:
   [x] Mở camera bằng cv2.VideoCapture, yêu cầu độ phân giải (vd 1280x720)
@@ -12,6 +13,7 @@ TODO:
 """
 
 import os
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -23,8 +25,8 @@ import cv2
 import numpy as np
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent
-CONFIG_PATH = ROOT / "config.yaml"
+ROOT = Path(__file__).resolve().parents[2]
+CONFIG_PATH = ROOT / "configs" / "config.yaml"
 RAW_DIR = ROOT / "data" / "raw"
 
 
@@ -59,7 +61,13 @@ class RealSenseCapture:
     """Luồng màu của Intel RealSense (D435i), cùng giao diện read()/release() với cv2.VideoCapture."""
 
     def __init__(self, width=1280, height=720, fps=30):
-        import pyrealsense2 as rs  # chỉ cần khi dùng RealSense
+        try:
+            import pyrealsense2 as rs  # chỉ cần khi dùng RealSense
+        except ImportError:
+            raise SystemExit(
+                f"Không có pyrealsense2 trong Python đang chạy ({sys.executable}).\n"
+                "Có thể bạn chưa bật conda env -> chạy:  conda activate imgprocess"
+            ) from None
 
         devices = rs.context().query_devices()
         if len(devices) == 0:
@@ -154,6 +162,13 @@ def save_frame(frame, out_dir=RAW_DIR, prefix="img"):
 
 
 def main():
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Mở camera, đo FPS, chụp ảnh")
+    ap.add_argument("--out", default="", help="thư mục con trong data/raw/ để lưu ảnh, vd: backgrounds, tags")
+    args = ap.parse_args()
+    out_dir = RAW_DIR / args.out
+
     cfg = load_config()
     cam = cfg["camera"]
     cap, (w, h) = open_camera_from_config(cfg)
@@ -161,9 +176,10 @@ def main():
     if hasattr(cap, "factory_K"):
         print("K nhà máy:", np.round(cap.factory_K, 2).tolist())
         print("dist nhà máy:", np.round(cap.factory_dist, 5).tolist())
-    print("Phím: s = lưu ảnh, q = thoát")
+    print(f"Phím: s = lưu ảnh vào {out_dir.relative_to(ROOT)}/, q = thoát")
 
     fps = FPSMeter()
+    n_saved = 0
     try:
         while True:
             ok, frame = cap.read()
@@ -179,7 +195,8 @@ def main():
 
             key = cv2.waitKey(1) & 0xFF
             if key == ord("s"):
-                print("Đã lưu", save_frame(frame).relative_to(ROOT))
+                n_saved += 1
+                print(f"[{n_saved}] Đã lưu", save_frame(frame, out_dir).relative_to(ROOT))
             elif key == ord("q"):
                 break
     finally:

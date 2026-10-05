@@ -1,0 +1,37 @@
+# Cấu hình chung của dự án
+
+camera:
+  source: realsense # realsense (D435i, dùng pyrealsense2) | webcam (cv2.VideoCapture)
+  index: 0          # chỉ dùng khi source = webcam
+  width: 1280
+  height: 720
+  fps: 30           # D435i RGB hỗ trợ 1280x720 @ 6/15/30
+
+calibration_file: configs/calib.yaml
+
+# Bàn cờ hiệu chuẩn: đếm GÓC TRONG (chỗ 4 ô gặp nhau), không phải số ô.
+# Bàn cờ đang dùng: 9x6 ô vuông -> 8x5 góc trong, ô 20 mm (cùng bàn cờ với amr_ws).
+checkerboard:
+  cols: 8
+  rows: 5
+  square_size: 0.020
+
+# Kích thước tag (mét) = cạnh của ranh giới đen/trắng dùng làm chuẩn, đo bằng thước sau khi in:
+#   - Họ cổ điển (tag36h11): cạnh NGOÀI của khung đen.
+#   - Họ AprilTag 3 (Circle*, Custom*, Standard*): cạnh TRONG của khung đen (chỗ khung đen gặp
+#     vòng trắng bên trong); các bit nằm ngoài khung đen không tính.
+# Giá trị dưới đây đo từ file PDF trong ~/Downloads khi in đúng 100% (giấy Letter).
+# Có thể ghi riêng cho từng ID, ví dụ "tag36h11:5": 0.10
+tag_size:
+  default: 0.040
+  tag36h11: 0.040
+  tagCircle21h7: 0.020
+  tagCircle49h12: 0.020
+  tagCustom48h12: 0.020
+  tagStandard41h12: 0.020
+  tagStandard52h13: 0.020
+
+# Các ID được dùng (nhãn, sinh dữ liệu, số lớp của model). Tag đọc ra ID ngoài danh sách -> bỏ (coi là nhận nhầm).
+# Đã in: ID 0-15 (tagCircle49h12: 0-11). Dữ liệu train lấy rộng hơn: 0-39, họ nào ít mã hơn thì lấy
+# hết (tagCircle21h7: 38) -> 6 họ, 238 lớp. (tag16h5, tag25h9 không dùng trong dự án.)
+tag_ids: 0-39

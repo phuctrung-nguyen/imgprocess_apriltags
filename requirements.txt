@@ -1,5 +1,10 @@
-numpy
+numpy>=2.0  # np.bitwise_count (đếm bit Hamming)
 opencv-python>=4.7
 pyyaml
-matplotlib
 pyrealsense2
+pillow
+torch
+torchvision
+ultralytics
+pupil-apriltags
+tqdm

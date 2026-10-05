@@ -8,7 +8,16 @@ __pycache__/
 .idea/
 .DS_Store
 
-# Ảnh chụp từ camera (nặng, sinh lại được) — giữ lại thư mục bằng .gitkeep
+# Dữ liệu (nặng, chụp lại / sinh lại được) — chỉ giữ cấu trúc thư mục
 data/raw/
-calib/images/
+data/external/
+data/calib/
+data/generated/
+
+# Kết quả chạy: model đã train, ảnh chụp từ app
+runs/
 experiments/outputs/
+experiments/snapshots/
+
+# Trọng số model (tải lại được / quá nặng cho git)
+*.pt

@@ -1,64 +1,64 @@
-# Nhận dạng AprilTag và xác định tư thế trong không gian
+# AprilTag Recognition and Spatial Pose Estimation
 
 An image processing project focused on recognizing the families, orientations, and spatial positions of AprilTags.
 
-Bài tập lớn môn Xử lý ảnh: phát hiện AprilTag (tự nhận dạng họ tag và ID), xác định toạ độ và hướng của tag so với camera.
+Image Processing course project: detect AprilTags (automatically identifying the tag family and ID), and estimate each tag's position and orientation relative to the camera.
 
-## Cấu trúc
+## Structure
 
 ```
 imgprocess/
 ├── configs/
-│   ├── config.yaml          # camera, bàn cờ, kích thước tag, ID dùng
-│   └── calib.yaml           # kết quả hiệu chuẩn: K, dist, RMS
+│   ├── config.yaml          # camera, checkerboard, tag size, IDs in use
+│   └── calib.yaml           # calibration result: K, dist, RMS
 ├── assets/
-│   ├── codebooks/           # bảng mã 6 họ AprilTag (.npz) + giấy phép
-│   └── printables/          # trang tag A4 sinh ra để in
+│   ├── codebooks/           # codebooks of 6 AprilTag families (.npz) + license
+│   └── printables/          # generated A4 tag sheets for printing
 ├── src/
-│   ├── core/                # dùng chung
-│   │   ├── camera.py        #   Bước 1: mở camera D435i / webcam, đọc config
-│   │   ├── dictionaries.py  #   Bước 3: bảng mã, so khớp Hamming
-│   │   └── pose.py          #   Bước 8: PnP, nhập nhằng tư thế, lọc
-│   ├── calibration/         # Bước 2: hiệu chuẩn camera
+│   ├── core/                # shared modules
+│   │   ├── camera.py        #   Step 1: open D435i camera / webcam, read config
+│   │   ├── dictionaries.py  #   Step 3: codebooks, Hamming matching
+│   │   └── pose.py          #   Step 8: PnP, pose ambiguity, filtering
+│   ├── calibration/         # Step 2: camera calibration
 │   │   ├── calibrate.py
 │   │   └── calib_guide.py
-│   ├── dataset/             # Bước 3–6: tạo dữ liệu
-│   │   ├── make_tags.py     #   sinh tag để in
-│   │   ├── capture_tags.py  #   chụp ảnh thật + tự gán nhãn
-│   │   └── synth.py         #   sinh dữ liệu tổng hợp
-│   ├── detection/           # các bộ phát hiện
-│   │   ├── detector.py      #   Bước 10: xử lý ảnh cổ điển (khối 1–6)
-│   │   ├── official_detector.py  # thư viện AprilTag chính thức (gán nhãn, mốc so sánh)
-│   │   └── pipeline.py      #   YOLO-pose + đọc ID
-│   ├── training/            # Bước 7: train model
+│   ├── dataset/             # Steps 3–6: data generation
+│   │   ├── make_tags.py     #   generate tags for printing
+│   │   ├── capture_tags.py  #   capture real images + auto-labeling
+│   │   └── synth.py         #   generate synthetic data
+│   ├── detection/           # detectors
+│   │   ├── detector.py      #   Step 10: classical image processing (blocks 1–6)
+│   │   ├── official_detector.py  # official AprilTag library (labeling, baseline)
+│   │   └── pipeline.py      #   YOLO-pose + ID decoding
+│   ├── training/            # Step 7: model training
 │   │   ├── train.py         #   YOLO-pose
-│   │   └── id_cnn.py        #   CNN đọc ID
+│   │   └── id_cnn.py        #   ID-reading CNN
 │   ├── evaluation/
-│   │   └── evaluate.py      # Bước 11: so sánh các phương pháp trên ảnh thật
-│   └── app.py               # Bước 9: chạy real-time
-├── data/                    # (không đưa lên git)
-│   ├── raw/                 #   ảnh thật: tags/, hard/, backgrounds/
-│   ├── calib/               #   ảnh bàn cờ: images/, rejected/
-│   ├── external/            #   COCO val2017 (nền cho dữ liệu tổng hợp)
+│   │   └── evaluate.py      # Step 11: compare methods on real images
+│   └── app.py               # Step 9: real-time app
+├── data/                    # (not tracked by git)
+│   ├── raw/                 #   real images: tags/, hard/, backgrounds/
+│   ├── calib/               #   checkerboard images: images/, rejected/
+│   ├── external/            #   COCO val2017 (backgrounds for synthetic data)
 │   └── generated/           #   synth/, synth_family/, id_crops/
-├── weights/                 # trọng số pretrained (yolo11n-pose.pt, ...)
-├── runs/                    # kết quả train (best.pt, đường cong, ma trận nhầm lẫn)
-├── experiments/             # bảng số liệu đánh giá, ảnh chụp từ app
+├── weights/                 # pretrained weights (yolo11n-pose.pt, ...)
+├── runs/                    # training outputs (best.pt, curves, confusion matrices)
+├── experiments/             # evaluation tables, snapshots from the app
 └── requirements.txt
 ```
 
-## Chạy
+## Usage
 
-Luôn chạy từ thư mục gốc dự án, dạng `python3 -m src.<thư mục>.<file>`:
+Always run from the project root, as `python3 -m src.<folder>.<file>`:
 
 ```bash
 pip install -r requirements.txt
-python3 -m src.core.camera                 # Bước 1: thử camera
-python3 -m src.calibration.calibrate       # Bước 2: hiệu chuẩn
-python3 -m src.dataset.make_tags           # sinh tag để in
-python3 -m src.dataset.capture_tags        # chụp ảnh thật có nhãn
-python3 -m src.dataset.synth --preview     # xem trước dữ liệu tổng hợp
+python3 -m src.core.camera                 # Step 1: test the camera
+python3 -m src.calibration.calibrate       # Step 2: calibrate
+python3 -m src.dataset.make_tags           # generate tags for printing
+python3 -m src.dataset.capture_tags        # capture labeled real images
+python3 -m src.dataset.synth --preview     # preview synthetic data
 python3 -m src.training.train              # train YOLO-pose
-python3 -m src.evaluation.evaluate         # đánh giá
-python3 -m src.app                         # chạy real-time
+python3 -m src.evaluation.evaluate         # evaluate
+python3 -m src.app                         # run real-time
 ```

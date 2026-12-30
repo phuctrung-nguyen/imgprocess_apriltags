@@ -38,6 +38,8 @@ from src.core.pose import PoseFilter, estimate_pose, tag_size
 SHORT = {"tag36h11": "36h11", "tagCircle21h7": "Circ21h7", "tagCircle49h12": "Circ49h12",
          "tagCustom48h12": "Cust48h12", "tagStandard41h12": "Std41h12", "tagStandard52h13": "Std52h13"}
 SAVE_DIR = ROOT / "experiments" / "snapshots"
+LOG_HEADER = ["time", "frame", "reader", "family", "id", "x_m", "y_m", "z_m", "distance_m",
+              "roll_deg", "pitch_deg", "yaw_deg", "reproj_px", "ambiguous"]
 
 
 def frames_from_input(path):
@@ -60,7 +62,16 @@ def frames_from_input(path):
             i += 1
 
 
-def draw(view, tags, K, dist, reader, fps):
+def log_row(name, reader, tag):
+    """1 dòng CSV (theo LOG_HEADER) cho 1 tag đã có tư thế."""
+    q = tag["pose"]
+    return [f"{time.time():.3f}", name, reader, tag["family"], tag["id"], f"{q['x']:.4f}", f"{q['y']:.4f}",
+            f"{q['z']:.4f}", f"{q['distance']:.4f}", f"{q['roll']:.2f}",
+            f"{q['pitch']:.2f}", f"{q['yaw']:.2f}", f"{q['reproj_err']:.3f}", int(q["ambiguous"])]
+
+
+def draw_tags(view, tags, K, dist):
+    """Vẽ khung, họ#ID, trục 3D và tư thế của từng tag lên view (dùng chung với gui.py)."""
     for t in tags:
         c = t["corners"]
         ci = c.astype(np.int32)
@@ -78,6 +89,11 @@ def draw(view, tags, K, dist, reader, fps):
             org = (x, min(y + 20 * i, view.shape[0] - 45))
             cv2.putText(view, text, org, cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 5, cv2.LINE_AA)
             cv2.putText(view, text, org, cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 2, cv2.LINE_AA)
+    return view
+
+
+def draw(view, tags, K, dist, reader, fps):
+    draw_tags(view, tags, K, dist)
     h = view.shape[0]
     cv2.rectangle(view, (0, h - 30), (view.shape[1], h), (0, 0, 0), -1)
     cv2.putText(view, f"{len(tags)} tag | doc ID: {reader.upper()} (r doi) | FPS {fps:.1f} | s luu, space dung, q thoat",
@@ -112,8 +128,7 @@ def main():
         Path(args.log).parent.mkdir(parents=True, exist_ok=True)
         log_f = open(args.log, "w", newline="", encoding="utf-8")
         log_w = csv.writer(log_f)
-        log_w.writerow(["time", "frame", "reader", "family", "id", "x_m", "y_m", "z_m", "distance_m",
-                        "roll_deg", "pitch_deg", "yaw_deg", "reproj_px", "ambiguous"])
+        log_w.writerow(LOG_HEADER)
 
     cv2.namedWindow("apriltag", cv2.WINDOW_NORMAL)
     fps, frame_i, paused, view = FPSMeter(), 0, False, None
@@ -140,10 +155,7 @@ def main():
                     p = estimate_pose(t["corners"], t["size"], K, dist, prev_R=filt.prev_R(key))
                     t["pose"] = p if (p is None or args.no_filter or cap is None) else filt.update(key, p)
                     if log_w and p:
-                        q = t["pose"]
-                        log_w.writerow([f"{time.time():.3f}", name, reader, *key, f"{q['x']:.4f}", f"{q['y']:.4f}",
-                                        f"{q['z']:.4f}", f"{q['distance']:.4f}", f"{q['roll']:.2f}",
-                                        f"{q['pitch']:.2f}", f"{q['yaw']:.2f}", f"{q['reproj_err']:.3f}", int(q["ambiguous"])])
+                        log_w.writerow(log_row(name, reader, t))
                 filt.next_frame()
                 frame_i += 1
                 view = draw(frame.copy(), tags, K, dist, reader, fps.tick())

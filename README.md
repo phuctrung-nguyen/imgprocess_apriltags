@@ -35,7 +35,9 @@ imgprocess/
 │   │   └── id_cnn.py        #   ID-reading CNN
 │   ├── evaluation/
 │   │   └── evaluate.py      # Step 11: compare methods on real images
-│   └── app.py               # Step 9: real-time app
+│   ├── app.py               # Step 9: real-time app (OpenCV window)
+│   ├── gui.py               # desktop GUI: original / recognized streams, pose table, live charts
+│   └── gui_widgets.py       # GUI look: colors, icons, custom-drawn widgets
 ├── data/                    # (not tracked by git)
 │   ├── raw/                 #   real images: tags/, hard/, backgrounds/
 │   ├── calib/               #   checkerboard images: images/, rejected/
@@ -61,4 +63,11 @@ python3 -m src.dataset.synth --preview     # preview synthetic data
 python3 -m src.training.train              # train YOLO-pose
 python3 -m src.evaluation.evaluate         # evaluate
 python3 -m src.app                         # run real-time
+python3 -m src.gui                         # run real-time with the GUI
+```
+
+On Linux the GUI (Qt 6) needs the `libxcb-cursor` library: `sudo apt install libxcb-cursor0`, or inside the conda env:
+
+```bash
+conda install -c conda-forge --no-deps xcb-util xcb-util-cursor xcb-util-image xcb-util-renderutil
 ```

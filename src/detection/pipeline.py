@@ -35,12 +35,17 @@ def _sample(gray, pts):
     return cv2.remap(gray, m[..., 0], m[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).ravel()
 
 
-def refine_corners(gray, corners, fam, n_samples=24):
+def blur_for_refine(gray):
+    return cv2.GaussianBlur(gray, (0, 0), 0.6).astype(np.float32)
+
+
+def refine_corners(gray, corners, fam, n_samples=24, blurred=None):
     """Tinh chỉnh 4 góc: mỗi cạnh dò vị trí biên đen/trắng mạnh nhất dọc pháp tuyến, khớp đường
     thẳng, góc = giao 2 cạnh kề. Chỉ dò trong ±0.45 ô để không bắt nhầm cạnh trong khung đen.
 
     Chiều biên đã biết: cổ điển đi từ ngoài vào là trắng -> đen, đảo viền là đen -> trắng.
     Trả về (4 góc mới, True) hoặc (góc cũ, False) nếu không khớp được.
+    blurred: ảnh đã làm mờ bằng blur_for_refine (tính 1 lần cho cả khung hình để chạy nhanh).
     """
     c = np.asarray(corners, np.float64)
     center = c.mean(axis=0)
@@ -49,7 +54,8 @@ def refine_corners(gray, corners, fam, n_samples=24):
     reach = max(1.0, 0.45 * cell)
     steps = np.linspace(-reach, reach, max(9, int(reach * 8) | 1))
     sign = -1.0 if not fam.reversed_border else 1.0      # đạo hàm mong đợi khi đi vào trong
-    g = cv2.GaussianBlur(gray, (0, 0), 0.6).astype(np.float32)
+    g = blur_for_refine(gray) if blurred is None else blurred
+    ts = np.linspace(0.12, 0.88, n_samples)
 
     lines = []
     for i in range(4):
@@ -60,19 +66,18 @@ def refine_corners(gray, corners, fam, n_samples=24):
         n = np.array([-d[1], d[0]])
         if np.dot(center - (a + b) / 2, n) < 0:       # pháp tuyến hướng vào trong tag
             n = -n
-        found = []
-        for t in np.linspace(0.12, 0.88, n_samples):
-            p = a + t * (b - a)
-            prof = _sample(g, p + steps[:, None] * n)
-            der = sign * np.gradient(prof)
-            k = int(np.argmax(der))
-            if der[k] <= 0 or k in (0, len(steps) - 1):
-                continue
-            # đỉnh dưới pixel: parabol qua 3 điểm
-            y0, y1, y2 = der[k - 1], der[k], der[k + 1]
-            off = 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2) if (y0 - 2 * y1 + y2) != 0 else 0.0
-            s = steps[k] + off * (steps[1] - steps[0])
-            found.append(p + s * n)
+        # dò cả n_samples điểm trên cạnh cùng lúc: prof[j] = cường độ dọc pháp tuyến tại điểm j
+        p = a + ts[:, None] * (b - a)
+        prof = _sample(g, (p[:, None] + steps[None, :, None] * n).reshape(-1, 2)).reshape(n_samples, -1)
+        der = sign * np.gradient(prof, axis=1)
+        k = np.argmax(der, axis=1)
+        j = np.flatnonzero((der[np.arange(n_samples), k] > 0) & (k > 0) & (k < len(steps) - 1))
+        k = k[j]
+        # đỉnh dưới pixel: parabol qua 3 điểm
+        y0, y1, y2 = der[j, k - 1], der[j, k], der[j, k + 1]
+        den = y0 - 2 * y1 + y2
+        off = np.where(den != 0, 0.5 * (y0 - y2) / np.where(den != 0, den, 1), 0.0)
+        found = p[j] + (steps[k] + off * (steps[1] - steps[0]))[:, None] * n
         if len(found) < n_samples // 3:
             return c, False
         vx, vy, x0, y0 = cv2.fitLine(np.array(found, np.float32), cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()
@@ -108,7 +113,7 @@ def sample_grid(gray, fam, corners, sub=3):
     pts = np.stack([(xs[..., None, None] + o[None, :]).repeat(sub, -2),
                     (ys[..., None, None] + o[:, None]).repeat(sub, -1)], -1).reshape(-1, 2)
     img_pts = cv2.perspectiveTransform(pts[None].astype(np.float32), grid_homography(fam, corners))[0]
-    return _sample(gray.astype(np.float32), img_pts).reshape(n, n, sub * sub).mean(-1)
+    return _sample(gray.astype(np.float32, copy=False), img_pts).reshape(n, n, sub * sub).mean(-1)
 
 
 def decode_hamming(gray, fam, corners, allowed):
@@ -196,15 +201,16 @@ class TagPipeline:
     def _read_id(self, gray, fam, corners):
         if self.id_reader == "cnn":
             return self.cnn.read(gray, fam, corners, self.allowed[fam.name])
-        return decode_hamming(gray, fam, corners, self.allowed[fam.name])
+        return decode_hamming(self._gray_f, fam, corners, self.allowed[fam.name])
 
     def detect(self, image, conf=CONF, refine=True):
         gray = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         r = self.yolo.predict(image if image.ndim == 3 else cv2.cvtColor(image, cv2.COLOR_GRAY2BGR),
                               imgsz=IMGSZ, conf=conf, verbose=False)[0]
+        self._blurred, self._gray_f = blur_for_refine(gray), gray.astype(np.float32)   # dùng chung cho mọi tag
         out = []
         for cls, score, kp, box in zip(r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy(),
-                                       r.keypoints.xy.cpu().numpy(), r.boxes.xyxy.cpu().numpy()):
+                                       np.ascontiguousarray(r.keypoints.xy.cpu().numpy()), r.boxes.xyxy.cpu().numpy()):
             yolo_family = FAMILY_NAMES[int(cls)]
             found = self._decode_one(gray, kp, yolo_family, refine)
             if found is None:   # góc YOLO lệch (thường bị xoay) -> tìm tứ giác bằng xử lý ảnh trong vùng YOLO
@@ -225,7 +231,7 @@ class TagPipeline:
             fam = self.families[name]
             for k in SCALE_STEPS if (scales and name == yolo_family) else [0]:
                 start = rescale_quad(fam, kp, k) if k else kp.astype(np.float64)
-                corners, refined = refine_corners(gray, start, fam) if refine else (start, False)
+                corners, refined = refine_corners(gray, start, fam, blurred=self._blurred) if refine else (start, False)
                 res = self._read_id(gray, fam, corners)
                 if res is None and refined:        # tinh chỉnh hỏng -> thử lại với góc chưa tinh chỉnh
                     corners, refined = start, False

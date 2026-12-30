@@ -41,7 +41,7 @@ def open_camera(index=0, width=1280, height=720):
     if not cap.isOpened():
         cap = cv2.VideoCapture(index)  # thử backend mặc định
     if not cap.isOpened():
-        raise RuntimeError(f"Không mở được camera index={index}")
+        raise RuntimeError(f"Không mở được camera index={index} (chưa cắm, hoặc chương trình khác đang dùng)")
 
     # MJPG thường cho FPS cao hơn YUYV ở độ phân giải lớn
     cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))

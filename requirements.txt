@@ -8,3 +8,4 @@ torchvision
 ultralytics
 pupil-apriltags
 tqdm
+PySide6-Essentials>=6.7  # giao diện src/gui.py; Linux cần thêm libxcb-cursor0 (xem README)
